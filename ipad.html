@@ -1,0 +1,1332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>GSPro Remote</title>
+<style>
+:root {
+  --bg:      #0d0d0d;
+  --bg2:     #1a1a1a;
+  --bg3:     #252525;
+  --border:  #333;
+  --text:    #f0f0f0;
+  --text2:   #999;
+  --text3:   #555;
+  --green:   #22c55e;
+  --green-d: #166534;
+  --blue:    #3b82f6;
+  --blue-d:  #1e3a5f;
+  --amber:   #f59e0b;
+  --amber-d: #451a03;
+  --red:     #ef4444;
+  --red-d:   #450a0a;
+  --btn-h:   80px;
+  --gap:     10px;
+  --r:       14px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, system-ui, sans-serif; overscroll-behavior: none; touch-action: manipulation; }
+
+/* Layout */
+#app { display: flex; flex-direction: column; height: 100%; padding: env(safe-area-inset-top, 8px) env(safe-area-inset-right, 8px) env(safe-area-inset-bottom, 8px) env(safe-area-inset-left, 8px); gap: 6px; }
+
+/* Status bar — lives inside #play-right */
+#status-bar { display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--bg2); border-radius: var(--r); font-size: 12px; flex-shrink: 0; }
+#conn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text3); flex-shrink: 0; }
+#conn-dot.live { background: var(--green); }
+#conn-dot.err  { background: var(--red); }
+#status-hole { font-weight: 700; font-size: 13px; flex-shrink: 0; }
+#status-course { color: var(--text2); flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#status-surface { font-size: 10px; padding: 2px 6px; border-radius: 20px; background: var(--bg3); color: var(--text2); flex-shrink: 0; }
+#status-surface.green { background: var(--green-d); color: var(--green); }
+#status-surface.rough  { background: #2a1f00; color: #d97706; }
+#status-surface.sand   { background: #2a1a00; color: #c8a45a; }
+#status-surface.fairway { background: #1a2e1a; color: #86efac; }
+
+/* The line above the map is the shot at hand: lie on the left, to-pin on the right */
+#map-head { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; margin-bottom: 6px;
+            background: var(--bg2); border-radius: var(--r); flex-shrink: 0; }
+#map-lie { font-size: 22px; font-weight: 700; color: var(--green); flex: 1; min-width: 0;
+           overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#map-dtp { font-size: 22px; font-weight: 700; color: var(--text); flex-shrink: 0; }
+#map-elev { font-size: 16px; font-weight: 600; color: var(--text2); flex-shrink: 0; }
+/* Slim: they only nudge the map, so they give their height to the title line. */
+#map-zoom { margin-top: 6px; flex-shrink: 0; }
+#map-zoom .mbtn { height: 40px; font-size: 14px; }
+
+/* Who is playing what: course, hole | par, player, score */
+#play-head { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+#ph-pills { display: flex; gap: 6px; }
+.ph-line { text-align: center; font-size: 18px; font-weight: 700; color: var(--text);
+           padding: 6px 12px; background: var(--bg2); border-radius: var(--r);
+           overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.map-pill { flex: 1; text-align: center; background: var(--bg2); border-radius: var(--r);
+            padding: 6px 12px; font-size: 17px; font-weight: 700; color: var(--text); }
+#ph-score .ph-thru { font-size: 14px; font-weight: 600; color: var(--text2); margin-left: 8px; }
+
+/* The stack sits at the top; the slack below it pushes the controls to the bottom. */
+#play-head { margin-bottom: auto; }
+
+/* Play panel info: who's up, the lie, the shot at hand */
+/* Hole/par stay at the top; everything below hangs off the bottom of the column,
+   so any slack in the panel opens up as one gap under the bubbles. */
+#play-info { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex-shrink: 0;
+             margin-top: auto; }
+.pi { background: var(--bg2); border-radius: var(--r); padding: 6px 9px; min-width: 0; }
+.pi-wide { grid-column: 1 / -1; }
+.pi-lab { display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--text3); }
+.pi-val { display: block; font-size: 19px; font-weight: 700; color: var(--text); white-space: nowrap;
+          overflow: hidden; text-overflow: ellipsis; }
+.pi-big { font-size: 40px; line-height: 1.05; letter-spacing: -0.01em; }
+.pi-sub { font-size: 17px; font-weight: 600; color: var(--text2); margin-left: 10px; }
+.pi-wide .pi-val { font-size: 26px; }
+.pi-val.green   { color: var(--green); }
+.pi-val.rough   { color: #d97706; }
+.pi-val.deep    { color: #b45309; }
+.pi-val.sand    { color: #c8a45a; }
+.pi-val.fairway { color: #86efac; }
+.pi-val.fringe  { color: #9ae6b4; }
+.pi-val.tee     { color: var(--blue); }
+
+/* Panel container */
+#panels { flex: 1; min-height: 0; overflow: hidden; }
+
+/* Button grid */
+.btn-grid { display: grid; gap: var(--gap); width: 100%; }
+.btn-grid-2 { grid-template-columns: 1fr 1fr; }
+.btn-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+.btn-grid-4 { grid-template-columns: 1fr 1fr 1fr 1fr; }
+
+/* Buttons */
+.btn {
+  height: var(--btn-h);
+  border: none;
+  border-radius: var(--r);
+  background: var(--bg3);
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 6px;
+  transition: opacity 0.1s;
+  user-select: none;
+  -webkit-user-select: none;
+  border: 1px solid var(--border);
+  line-height: 1.1;
+  text-align: center;
+}
+.btn:active { opacity: 0.55; transform: scale(0.97); }
+.btn .sub { font-size: 12px; font-weight: 500; color: var(--text2); }
+.btn.green  { background: var(--green-d); border-color: var(--green); color: var(--green); }
+.btn.blue   { background: var(--blue-d);  border-color: var(--blue);  color: var(--blue); }
+.btn.amber  { background: var(--amber-d); border-color: var(--amber); color: var(--amber); }
+.btn.red    { background: var(--red-d);   border-color: var(--red);   color: var(--red); }
+.btn.large  { height: calc(var(--btn-h) * 1.4); }
+.btn.tall   { height: calc(var(--btn-h) * 2 + var(--gap)); }
+
+/* Aim pad */
+#aim-pad { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr 1fr 1fr; gap: var(--gap); }
+.aim-btn { height: var(--btn-h); border-radius: var(--r); border: 1px solid var(--border); background: var(--bg3); color: var(--text); font-size: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.aim-btn:active { opacity: 0.55; }
+.aim-center { background: var(--bg2); color: var(--text2); font-size: 13px; font-weight: 700; letter-spacing: .05em; }
+.aim-center.green { background: var(--green-d); border-color: var(--green); color: var(--green); }
+
+/* Section headers */
+.section-label { font-size: 12px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: .1em; padding: 4px 2px; }
+
+/* DTP pill — lives inside #play-right */
+#dtp-pill { text-align: center; padding: 4px 6px; background: var(--bg2); border-radius: var(--r); font-size: 12px; color: var(--text2); flex-shrink: 0; }
+#dtp-val { font-size: 18px; font-weight: 700; color: var(--text); }
+
+/* Panel visibility */
+.panel { display: none; flex-direction: column; gap: var(--gap); height: 100%; overflow-y: auto; }
+.panel.active { display: flex; }
+
+/* Bottom tab bar */
+#tab-bar { display: flex; gap: 6px; flex-shrink: 0; }
+.tab-btn { flex: 1; height: 54px; border: none; border-radius: var(--r); background: var(--bg3); color: var(--text2); font-size: 15px; font-weight: 700; cursor: pointer; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; letter-spacing: .03em; }
+.tab-btn.active { background: var(--blue-d); border-color: var(--blue); color: var(--blue); }
+.tab-btn:active { opacity: 0.6; }
+
+/* RF overlay */
+#rf-overlay {
+  position: fixed; inset: 0; z-index: 200;
+  background: #000;
+  display: none; flex-direction: column;
+}
+#rf-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; background: var(--bg2); flex-shrink: 0;
+  font-size: 13px; font-weight: 700; color: var(--text2);
+}
+#rf-done {
+  height: 36px; padding: 0 16px; border-radius: 10px;
+  background: var(--red-d); border: 1px solid var(--red); color: var(--red);
+  font-size: 13px; font-weight: 700; cursor: pointer;
+}
+#rf-view {
+  flex: 1; position: relative; overflow: hidden;
+}
+#rf-img {
+  width: 100%; height: 100%; object-fit: contain;
+  display: block; pointer-events: none;
+}
+#rf-no-signal {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text2); font-size: 14px;
+}
+#rf-touch-layer {
+  position: absolute; inset: 0; touch-action: none;
+}
+#rf-dir {
+  position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+  font-size: 52px; opacity: 0; pointer-events: none;
+  transition: opacity 0.1s;
+  text-shadow: 0 0 16px rgba(255,255,255,0.9);
+}
+
+/* Play panel — landscape side-by-side */
+#panel-play { flex-direction: row !important; overflow: hidden; }
+
+#map-left {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column;
+}
+
+/* Score tab panel */
+#panel-score { padding: 4px 0; }
+#scorecard-table {
+  width: 100%; border-collapse: collapse;
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+#scorecard-table th {
+  background: var(--bg2); color: var(--text2);
+  font-weight: 600; font-size: 10px;
+  padding: 3px 4px; text-align: center;
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0;
+}
+#scorecard-table th.player-col { text-align: left; min-width: 60px; }
+#scorecard-table td {
+  padding: 4px 4px; text-align: center;
+  border-bottom: 1px solid var(--border);
+}
+#scorecard-table td.player-col { text-align: left; color: var(--text); font-weight: 600; }
+#scorecard-table td.total-col  { font-weight: 700; color: var(--text); }
+#scorecard-table .eagle  { background: #1a3a1a; color: #4ade80; border-radius: 50%; }
+#scorecard-table .birdie { background: #1a2a3a; color: #60a5fa; border-radius: 50%; }
+#scorecard-table .bogey  { color: var(--red); }
+#scorecard-table .dbl    { color: var(--red); font-weight: 700; }
+#scorecard-table .concede { opacity: .6; font-style: italic; }
+#scorecard-table .playing { color: var(--text2); opacity: .6; font-style: italic; }  /* hole still being played */
+#scorecard-table tr:last-child td { border-bottom: none; }
+#play-right {
+  width: 32%; min-width: 240px; flex-shrink: 0;
+  display: flex; flex-direction: column;
+  gap: 5px;
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+}
+#play-right .btn-grid { gap: 5px; }
+
+/* Aim pad inside right column */
+#play-aim {
+  display: grid; grid-template-columns: 1fr 1fr 1fr;
+  gap: 5px;
+}
+.mbtn.arrow { font-size: 28px; padding: 0; }
+.mbtn.dim   { background: transparent; border-color: transparent; pointer-events: none; }
+.mbtn.red   { background: var(--red-d);   border-color: var(--red);   color: var(--red); }
+.mbtn.amber { background: var(--amber-d); border-color: var(--amber); color: var(--amber); }
+
+#map-container {
+  flex: 1; min-height: 0;
+  position: relative;
+  background: #111;
+  border-radius: var(--r);
+  overflow: hidden;
+  touch-action: none;
+}
+#minimap-img {
+  width: 100%; height: 100%;
+  object-fit: contain;
+  display: none;
+  user-select: none; -webkit-user-select: none;
+  pointer-events: none;
+}
+#map-no-signal {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  color: var(--text2); font-size: 14px; text-align: center; gap: 8px;
+}
+#map-no-signal small { font-size: 11px; color: var(--text3); }
+#map-touch-layer {
+  position: absolute; inset: 0;
+  touch-action: none;
+}
+/* Compact buttons for map sidebar */
+.mbtn {
+  height: 64px; border: none; border-radius: var(--r);
+  background: var(--bg3); color: var(--text);
+  font-size: 16px; font-weight: 700;
+  cursor: pointer; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2px;
+  padding: 6px 4px; user-select: none; -webkit-user-select: none;
+  border: 1px solid var(--border); transition: opacity 0.1s;
+  text-align: center; line-height: 1.15;
+}
+.mbtn:active { opacity: 0.55; transform: scale(0.97); }
+.mbtn .sub { font-size: 11px; font-weight: 500; color: var(--text2); }
+.mbtn.green  { background: var(--green-d); border-color: var(--green); color: var(--green); }
+.mbtn.blue   { background: var(--blue-d);  border-color: var(--blue);  color: var(--blue); }
+.mbtn.wide   { grid-column: 1 / -1; }
+
+/* Onscreen UI grid */
+#onscreen-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: var(--gap);
+  flex: 1; min-height: 0;
+}
+.oc-cell {
+  position: relative;
+  background: #111;
+  border-radius: var(--r);
+  overflow: hidden;
+  touch-action: none;
+  border: 1px solid var(--border);
+}
+.oc-img {
+  width: 100%; height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+.oc-label {
+  position: absolute; top: 6px; left: 8px;
+  font-size: 11px; font-weight: 700;
+  color: rgba(255,255,255,0.4);
+  pointer-events: none;
+}
+.oc-nosig {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text3); font-size: 12px;
+}
+.oc-layer {
+  position: absolute; inset: 0;
+  touch-action: none;
+}
+/* RELIEF tab (GSPro's relief screen). Upright: banner, course view, options, buttons in one
+   column. Sideways: options and buttons on the left, banner and course view on the right.
+   #hz.read = the screen was read; #hz.preview = GSPro is showing the view from a drop. */
+#hz { flex: 1; min-height: 0; display: grid; column-gap: var(--gap); row-gap: 8px;
+      grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto;
+      grid-template-areas: "banner" "map" "cards" "acts"; }
+.hz-cell { position: relative; background: #111; border-radius: var(--r); overflow: hidden;
+           touch-action: none; border: 1px solid var(--border); }
+.hz-banner { grid-area: banner; background: #0b111e; display: flex; justify-content: center; }
+.hz-banner img { display: block; width: 100%; max-height: 100px; object-fit: contain; }
+.hz-map    { grid-area: map; min-height: 0; background: #000; display: flex; flex-direction: column; }
+.hz-view   { position: relative; flex: 1; min-height: 0; }
+.hz-view .oc-img { position: absolute; inset: 0; }
+#hz-left   { grid-area: cards; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+#hz-cards  { display: flex; flex-direction: column; gap: 8px; }
+#hz-cards:empty { display: none; }
+.hz-list .oc-img { height: auto; max-height: 34vh; }
+.hz-list:has(#hz-nosig:not([style*="none"])) { min-height: 120px; }
+#hz-acts   { grid-area: acts; display: flex; flex-direction: column; gap: 8px; }
+.rc { height: clamp(54px, 6.8vh, 96px); flex-shrink: 0; display: grid; grid-template-columns: 52px minmax(0, 1fr) auto;
+      grid-template-rows: auto auto; align-content: center; align-items: center; column-gap: 12px; row-gap: 3px;
+      padding: 4px 14px; text-align: left; cursor: pointer; background: var(--bg3); color: var(--text);
+      border: 2px solid var(--border); border-radius: var(--r); font: inherit; overflow: hidden;
+      -webkit-user-select: none; user-select: none; }
+.rc:active { opacity: 0.6; }
+.rc .n { grid-row: 1 / 3; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center;
+         justify-content: center; font-size: 22px; font-weight: 800; background: var(--bg2); border: 1px solid var(--border); }
+.rc .t { grid-column: 2; grid-row: 1; font-size: 23px; font-weight: 800; letter-spacing: .02em; line-height: 1.1;
+         white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
+.rc .pen { grid-column: 3; grid-row: 1 / 3; font-size: 15px; font-weight: 800; padding: 5px 10px; border-radius: 7px;
+           white-space: nowrap; }
+.rc .pen.red { background: #c0392b; color: #fff; }
+.rc .pen.green { background: #1e8449; color: #fff; }
+.rc .d { grid-column: 2; grid-row: 2; min-width: 0; }
+.rc .d img { display: block; max-width: 100%; max-height: clamp(24px, 3.5vh, 44px); object-fit: contain; object-position: left center; }
+.rc.sel { background: var(--blue-d); border-color: var(--blue); }
+.rc.sel .n { background: var(--blue); color: #fff; border-color: var(--blue); }
+.rc.pic { padding: 2px; display: block; background: #182035; }
+.rc.sel.pic { background: #093463; }
+.rc.pic img { width: 100%; height: 100%; object-fit: contain; object-position: left center; display: block; }
+.hz-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
+.hz-row .mbtn, #hz-back { height: clamp(52px, 5.6vh, 66px); font-size: 20px; }
+#hz-go { height: clamp(76px, 8.8vh, 104px); width: 100%; border: none; border-radius: var(--r); background: #007ff0; color: #fff;
+         font: inherit; font-size: 32px; font-weight: 800; display: flex; flex-direction: column; align-items: center;
+         justify-content: center; cursor: pointer; padding: 6px; -webkit-user-select: none; user-select: none; }
+#hz-go:active { opacity: 0.6; }
+#hz-go img { height: 100%; width: 100%; object-fit: contain; pointer-events: none; }
+#hz-go-text { display: flex; flex-direction: column; align-items: center; }
+#hz-go .sub { font-size: 13px; font-weight: 500; }
+.hz-bar .oc-img { height: auto; max-height: 90px; }
+.hz-tools { display: flex; gap: 6px; padding: 6px; flex-shrink: 0; }
+.hz-tools .mbtn { flex: 1; height: clamp(40px, 4.2vh, 50px); font-size: 24px; }
+.hz-tools .word { font-size: 14px; }
+#hz [hidden] { display: none !important; }
+#hz.preview .hz-tools { display: none; }
+@media (orientation: portrait) {
+  #hz.preview { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "banner" "map" "acts"; }
+  #hz.preview #hz-left { display: none; }
+}
+@media (orientation: landscape) {
+  #hz { grid-template-columns: 40% minmax(0, 1fr); grid-template-rows: minmax(0, 14vh) minmax(0, 1fr) auto;
+        grid-template-areas: "cards banner" "cards map" "acts map"; }
+  .hz-banner img { max-height: 100%; }
+  #hz-left { overflow-y: auto; }
+  .rc { column-gap: 8px; padding: 4px 10px; grid-template-columns: 44px minmax(0, 1fr) auto; }
+  .rc .n { width: 38px; height: 38px; font-size: 19px; }
+  .rc .t { font-size: clamp(17px, 1.9vw, 23px); }
+  .rc .pen { font-size: clamp(11px, 1.2vw, 15px); padding: 4px 7px; }
+  .hz-row .mbtn, #hz-back { height: 54px; }
+  #hz-go { height: 86px; }
+}
+#opt-keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+#opt-keys .mbtn { height: 42px; }
+#hz.wanted { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: var(--r);
+             animation: oc-pulse 1.2s ease-in-out infinite; }
+/* The dialog GSPro is waiting on (set by followPrompt) */
+.oc-cell.wanted { border: 2px solid var(--blue); animation: oc-pulse 1.2s ease-in-out infinite; }
+.oc-cell.wanted .oc-label { color: var(--blue); }
+@keyframes oc-pulse { 50% { box-shadow: 0 0 0 4px var(--blue-d); } }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Panels -->
+  <div id="panels">
+
+    <!-- PLAY panel: minimap left + all controls right -->
+    <div class="panel active" id="panel-play">
+
+      <!-- Left: live minimap, full height -->
+      <div id="map-left">
+        <div id="map-head">
+          <div id="conn-dot"></div>
+          <span id="map-lie">Waiting…</span>
+          <span id="map-dtp">—</span>
+          <span id="map-elev"></span>
+        </div>
+        <div id="map-container">
+          <img id="minimap-img" alt="Minimap">
+          <div id="map-no-signal">
+            No signal<br>
+            <small>Tune MINIMAP_REGION in ipad_server.py</small>
+          </div>
+          <div id="map-touch-layer"></div>
+        </div>
+        <div id="map-zoom" class="btn-grid btn-grid-2">
+          <button class="mbtn" onclick="key('q')">Zoom In  +</button>
+          <button class="mbtn" onclick="key('w')">Zoom Out −</button>
+        </div>
+      </div>
+
+      <!-- Right: control column -->
+      <div id="play-right">
+        <div id="play-head">
+          <div class="ph-line" id="ph-course">Waiting…</div>
+          <div id="ph-pills">
+            <span class="map-pill" id="map-hole">—</span>
+            <span class="map-pill" id="map-par">—</span>
+          </div>
+          <div class="ph-line" id="ph-player">—</div>
+          <div class="ph-line" id="ph-score">—</div>
+        </div>
+
+        <div class="section-label">Tee Box</div>
+        <div class="btn-grid btn-grid-2">
+          <button class="mbtn" onclick="key('c')">◀ Tee L</button>
+          <button class="mbtn" onclick="key('v')">Tee R ▶</button>
+        </div>
+
+        <div class="section-label">Aim</div>
+        <div id="play-aim">
+          <div class="mbtn dim"></div>
+          <div class="mbtn arrow" ontouchstart="startAim('up')"    ontouchend="stopAim()" ontouchcancel="stopAim()" onmousedown="startAim('up')"    onmouseup="stopAim()">▲</div>
+          <div class="mbtn dim"></div>
+          <div class="mbtn arrow" ontouchstart="startAim('left')"  ontouchend="stopAim()" ontouchcancel="stopAim()" onmousedown="startAim('left')"  onmouseup="stopAim()">◀</div>
+          <div class="mbtn green" onclick="key('a')">RESET</div>
+          <div class="mbtn arrow" ontouchstart="startAim('right')" ontouchend="stopAim()" ontouchcancel="stopAim()" onmousedown="startAim('right')" onmouseup="stopAim()">▶</div>
+          <div class="mbtn dim"></div>
+          <div class="mbtn arrow" ontouchstart="startAim('down')"  ontouchend="stopAim()" ontouchcancel="stopAim()" onmousedown="startAim('down')"  onmouseup="stopAim()">▼</div>
+          <div class="mbtn dim"></div>
+        </div>
+
+        <div class="section-label">View</div>
+        <div class="btn-grid btn-grid-2">
+          <button class="mbtn" onclick="key('o')">Flyover</button>
+          <button class="mbtn" onclick="key('f3')">Aim Point</button>
+          <button class="mbtn" onclick="key('j')">Shot Cam</button>
+          <button class="mbtn" onclick="key('y')">Heat Map</button>
+        </div>
+        <button class="mbtn wide" onclick="key('5')">Hide Behind</button>
+
+        <button class="mbtn blue wide" style="margin-top:2px" onclick="enterRF()">Rangefinder</button>
+
+        <!-- Club lives below the rangefinder: rarely used, and near Aim it got
+             mistaken for the aim controls. -->
+        <div class="section-label">Club</div>
+        <div class="btn-grid btn-grid-3">
+          <button class="mbtn blue" onclick="key('i')">Club Up</button>
+          <button class="mbtn"      onclick="key('u')">Putter</button>
+          <button class="mbtn blue" onclick="key('k')">Club Dn</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- UI panel: on-screen tap regions -->
+    <div class="panel" id="panel-ui">
+      <!-- RELIEF: GSPro's OB / water / penalty screen. One button per option as the server
+           read them (a tap selects, as a click does on the sim), the course view (a drag pans
+           it) and one large button that shows the words of GSPro's own blue button. When the
+           screen cannot be read, GSPro's list and bottom bar are shown and tapped through.
+           Opens by itself when the screen is up. -->
+      <div id="hz">
+        <div class="hz-cell hz-banner">
+          <img id="hz-img-banner" alt="">
+        </div>
+        <div class="hz-cell hz-map" id="oc-cell-4">
+          <div class="hz-view">
+            <img class="oc-img" id="oc-img-4" alt="">
+            <div class="oc-layer" id="hz-map-layer"></div>
+          </div>
+          <div class="hz-tools">
+            <button class="mbtn" onclick="winScroll(2)" aria-label="Zoom in">+</button>
+            <button class="mbtn" onclick="winScroll(-2)" aria-label="Zoom out">&minus;</button>
+            <button class="mbtn" onclick="key('q')" aria-label="Turn left">&#8634;</button>
+            <button class="mbtn" onclick="key('e')" aria-label="Turn right">&#8635;</button>
+            <button class="mbtn word" id="hz-recenter" onclick="winRecenter()" hidden>Recenter</button>
+          </div>
+        </div>
+        <div id="hz-left">
+          <div id="hz-cards"></div>
+          <div class="hz-cell hz-list" id="hz-list-fallback">
+            <img class="oc-img" id="hz-img-list" alt="">
+            <div class="oc-nosig" id="hz-nosig">No relief menu on screen</div>
+            <div class="oc-layer" data-region="4" data-crop="list"></div>
+          </div>
+        </div>
+        <div id="hz-acts">
+          <div class="hz-cell hz-bar" id="hz-bar">
+            <img class="oc-img" id="hz-img-bar" alt="">
+            <div class="oc-layer" data-region="4" data-crop="bar"></div>
+          </div>
+          <div class="hz-row" id="hz-flag">
+            <button class="mbtn blue" onclick="key('b')">&#9660; Further back</button>
+            <button class="mbtn blue" onclick="key('f')">Closer &#9650;</button>
+          </div>
+          <button class="mbtn amber" id="hz-back" onclick="key('backspace')">&#8592; All options</button>
+          <button id="hz-go" onclick="hzGo()">
+            <img id="hz-go-img" alt="" hidden>
+            <span id="hz-go-text">Confirm<span class="sub">the chosen option</span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SCORE panel: full hole-by-hole scorecard -->
+    <div class="panel" id="panel-score">
+      <div style="overflow-x:auto">
+        <table id="scorecard-table"><tbody id="scorecard-body"></tbody></table>
+      </div>
+    </div>
+
+    <!-- FLOOR panel: what the floor projection shows. Held by bay-floor, so every
+         iPad and the cast tab agree; the projection follows within ~2 s. -->
+    <div class="panel" id="panel-floor">
+      <div class="section-label">Shot info</div>
+      <div class="btn-grid btn-grid-2" id="floor-layouts"></div>
+
+      <div class="section-label">Training aids (Auto = only when no turn is in play)</div>
+      <div class="btn-grid btn-grid-3">
+        <button class="btn floor-opt" data-key="aids" data-val="auto" onclick="setFloor('aids', 'auto')">Auto</button>
+        <button class="btn floor-opt" data-key="aids" data-val="off"  onclick="setFloor('aids', 'off')">Off</button>
+        <button class="btn floor-opt" data-key="aids" data-val="on"   onclick="setFloor('aids', 'on')">On</button>
+      </div>
+
+      <div class="section-label">Path lines (red / blue, either side of the target line)</div>
+      <div class="btn-grid btn-grid-2">
+        <button class="btn floor-opt" data-key="path" data-val="false" onclick="setFloor('path', false)">Off</button>
+        <button class="btn floor-opt" data-key="path" data-val="true"  onclick="setFloor('path', true)">On</button>
+      </div>
+
+      <div class="section-label">Calibration grid (after moving the projector)</div>
+      <div class="btn-grid btn-grid-2">
+        <button class="btn floor-opt" data-key="grid" data-val="false" onclick="setFloor('grid', false)">Off</button>
+        <button class="btn floor-opt" data-key="grid" data-val="true"  onclick="setFloor('grid', true)">On</button>
+      </div>
+    </div>
+
+    <!-- MORE panel: misc controls -->
+    <div class="panel" id="panel-more">
+      <button class="btn" style="flex-shrink:0" onclick="key('t')">Scorecard</button>
+
+      <div class="section-label">Round</div>
+      <div class="btn-grid btn-grid-2">
+        <button class="btn red large" onclick="key('m', true)">Mulligan</button>
+        <button class="btn red large" style="grid-column:1/-1;font-size:16px" onclick="macro('qbomb')">BOZ's Q BOMB</button>
+      </div>
+
+      <div class="section-label">Display</div>
+      <div class="btn-grid btn-grid-2">
+        <button class="btn"  onclick="key('h')">Hide UI</button>
+        <button class="btn"  onclick="key('esc')">Show UI</button>
+        <button class="btn"  onclick="key('-')">Sound Off</button>
+        <button class="btn"  onclick="key('=')">Sound On</button>
+        <button class="btn"  onclick="key('f11')">Fullscreen</button>
+        <button class="btn"  onclick="key('tab')">Keyboard</button>
+      </div>
+
+      <div class="section-label">Shot</div>
+      <div class="btn-grid btn-grid-2">
+        <button class="btn"  onclick="key('n')">Switch Hand</button>
+        <button class="btn"  onclick="key('f1')">Clear Tracer</button>
+      </div>
+
+      <div class="section-label">Info</div>
+      <div class="btn-grid btn-grid-2">
+        <button class="btn"  onclick="key('g')">Green Grid</button>
+        <button class="btn"  onclick="key('p')">Pin Info</button>
+        <button class="btn"  onclick="key('space')">Playback Speed</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Tab bar -->
+  <div id="tab-bar">
+    <button class="tab-btn active" id="tab-play"  onclick="switchTab('play')">PLAY</button>
+    <button class="tab-btn"        id="tab-ui"    onclick="switchTab('ui')">RELIEF</button>
+    <button class="tab-btn"        id="tab-score" onclick="switchTab('score')">SCORE</button>
+    <button class="tab-btn"        id="tab-floor" onclick="switchTab('floor')">FLOOR</button>
+    <button class="tab-btn"        id="tab-more"  onclick="switchTab('more')">MORE</button>
+  </div>
+
+</div>
+
+<!-- Rate-limit warning overlay -->
+<div id="rate-warn" style="display:none;position:fixed;inset:0;z-index:600;background:rgba(0,0,0,0.88);flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px">
+  <div style="font-size:48px;line-height:1">🛑</div>
+  <div style="font-size:24px;font-weight:800;color:#ef4444;letter-spacing:.02em">INPUT PAUSED</div>
+  <div style="font-size:14px;color:#999;max-width:260px">Too many inputs detected. Releasing all controls — will resume automatically.</div>
+</div>
+
+<!-- RF fullscreen overlay -->
+<div id="rf-overlay">
+  <div id="rf-header">
+    <span>🔭 Rangefinder</span>
+    <button id="rf-done" onclick="exitRF()">✕ Done</button>
+  </div>
+  <div id="rf-view">
+    <img id="rf-img" alt="">
+    <div id="rf-no-signal">Loading…</div>
+    <div id="rf-touch-layer"></div>
+  </div>
+</div>
+
+<script>
+// ports.ipad from config.toml, via /api/config at boot; 8765 if that can't be read.
+// Where the rest lives: this page's own server (/config) gives the ports; these defaults
+// stand until it answers. The host is always the one the page was opened on (it is opened from the iPad).
+let WS_URL = `ws://${location.hostname}:8765/`;
+let API = `${location.protocol}//${location.hostname}:7486`;   // bay-api: the round's scorecard
+
+let ws = null;
+let lastState = null;
+let aimInterval = null;
+let activeTab = 'play';
+
+// ── WebSocket ──────────────────────────────────────────────────────────────
+
+function connect() {
+  ws = new WebSocket(WS_URL);
+  ws.onopen = () => {
+    document.getElementById('conn-dot').className = 'live';
+    sendSubscribe('minimap');
+  };
+  ws.onclose = () => {
+    document.getElementById('conn-dot').className = 'err';
+    setTimeout(connect, 2000);
+  };
+  ws.onerror = () => {};
+  ws.onmessage = (e) => {
+    try {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'state')    { followPrompt(msg.data.prompt); updateState(msg.data); }
+      if (msg.type === 'minimap')  updateMinimap(msg.img);
+      if (msg.type === 'rf')       updateRF(msg.img);
+      if (msg.type === 'onscreen') updateOnscreen(msg.frames);
+    } catch {}
+  };
+}
+
+// ── Rate limiter ───────────────────────────────────────────────────────────
+// Trips if > RATE_MAX key events are sent within RATE_WINDOW ms.
+// On trip: stops aim, shows warning banner, blocks all input for RATE_PAUSE ms.
+
+const RATE_WINDOW = 5000;  // rolling window (ms)
+const RATE_MAX    = 60;    // max events in that window (~7.5 s of full-speed aim)
+const RATE_PAUSE  = 3000;  // block duration after trip (ms)
+
+let _rateTimes  = [];
+let _ratePaused = false;
+
+function _tripRateLimit() {
+  _ratePaused = true;
+  stopAim();
+  _rateTimes = [];
+  document.getElementById('rate-warn').style.display = 'flex';
+  setTimeout(() => {
+    _ratePaused = false;
+    document.getElementById('rate-warn').style.display = 'none';
+  }, RATE_PAUSE);
+}
+
+function _isRateLimited() {
+  if (_ratePaused) return true;
+  const now = Date.now();
+  _rateTimes = _rateTimes.filter(t => now - t < RATE_WINDOW);
+  _rateTimes.push(now);
+  if (_rateTimes.length > RATE_MAX) { _tripRateLimit(); return true; }
+  return false;
+}
+
+// ── Key injection ──────────────────────────────────────────────────────────
+
+function macro(name) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  if (_isRateLimited()) return;
+  ws.send(JSON.stringify({ type: 'macro', name }));
+}
+
+function key(k, ctrl = false, shift = false) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  if (_isRateLimited()) return;
+  ws.send(JSON.stringify({ type: 'key', key: k, ctrl, shift }));
+}
+
+// Hold-to-aim: fire aim keys repeatedly while touch/mouse held
+function startAim(dir) {
+  if (aimInterval) clearInterval(aimInterval); // guard against double-start
+  key(dir);
+  aimInterval = setInterval(() => key(dir), 120);
+}
+function stopAim() {
+  clearInterval(aimInterval);
+  aimInterval = null;
+}
+
+// Document-level safety net: stop aim if touch is released anywhere outside the button
+document.addEventListener('touchend',         () => { if (aimInterval) stopAim(); }, { passive: true });
+document.addEventListener('touchcancel',      () => { if (aimInterval) stopAim(); }, { passive: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden && aimInterval) stopAim(); });
+
+// ── State display ──────────────────────────────────────────────────────────
+
+// dtp is metres (as logged), shown the way GSPro's HUD does: feet and inches
+// (inches rounded down, e.g. "31ft1") for a ball on the green that still has to
+// putt or anything under 12 ft, otherwise yards to one decimal.
+function fmtDtp(dtp, onGreen) {
+  if (dtp == null) return null;
+  const ft = Number(dtp) * 3.28084;
+  if (ft < 12 || onGreen) return `${Math.floor(ft)}ft${Math.floor((ft % 1) * 12)}`;
+  return (Number(dtp) * 1.09361).toFixed(1) + 'yd';
+}
+
+// `data` is the API's /v1/state, as the server passes it on once a second.
+function updateState(data) {
+  lastState = data;
+  const el = id => document.getElementById(id);
+  const put = (id, txt) => { const e = el(id); if (e) e.textContent = txt; };
+  const friendly = s => (s || '').replace(/_gsp$/i, '').replace(/[_-]/g, ' ')
+                                 .replace(/\b\w/g, c => c.toUpperCase()).trim();
+  // Rise or fall to the flag, in GSPro's own style: feet and inches close in, yards beyond.
+  const fmtElev = yd => {
+    if (yd == null) return '';
+    const ft = Math.abs(yd) * 3, arrow = yd >= 0 ? '\u25b2' : '\u25bc';
+    return arrow + (ft < 12 ? Math.floor(ft) + 'ft' + Math.floor((ft % 1) * 12)
+                            : Math.abs(yd).toFixed(1) + 'yd');
+  };
+  const blank = () => {
+    put('map-lie', '\u2014'); put('map-dtp', '\u2014'); put('map-elev', '');
+    put('map-hole', '\u2014'); put('map-par', '\u2014');
+    put('ph-player', '\u2014'); el('ph-score').innerHTML = '\u2014';
+  };
+
+  const round = data.round;
+  if (!round) {
+    put('ph-course', 'No round');
+    blank();
+    return;
+  }
+
+  const n = data.turn, ls = data.last_shot;
+  const nameOf = p => round.players.find(x => x.index === p)?.name ?? ('P' + (p + 1));
+
+  // The course's own name; the folder name (whose spaces are squashed out) is only the fallback.
+  put('ph-course', round.course_name || friendly(round.course) || 'GSPro');
+
+  // The panel is about the shot to take: whoever plays next, their lie and distance.
+  if (n) {
+    const who = n.player.index, to = n.distance || {};
+    put('ph-player', n.player.name ?? nameOf(who));
+    put('map-hole', 'H' + n.hole);
+    put('map-par', n.par ? 'Par ' + n.par : '\u2014');
+    put('map-lie', n.lie || (n.on_tee ? 'Tee' : '\u2014'));
+    put('map-dtp', n.on_tee
+      ? (to.to_pin_yd != null ? to.to_pin_yd.toFixed(1) + 'yd' : '\u2014')
+      : (to.to_pin_m != null ? fmtDtp(to.to_pin_m, n.on_green) : '\u2014'));
+    put('map-elev', fmtElev(to.elevation_to_pin_yd));
+    showScore(who);
+  } else if (ls) {
+    const r = ls.result;
+    put('ph-player', nameOf(ls.player));
+    put('map-hole', 'H' + ls.hole);
+    put('map-par', '\u2014');
+    put('map-lie', r.resting_surface || r.first_bounce_surface || '\u2014');
+    put('map-dtp', (r.holed ? 'Holed!' : fmtDtp(r.distance_to_pin_m, !!r.on_green && !r.holed)) ?? '\u2014');
+    put('map-elev', '');
+    showScore(ls.player);
+  } else {
+    blank();
+  }
+}
+
+// The scorecard of the round on screen, or null: never the previous round's.
+function currentCard() {
+  return scoreData && scoreData.round_id === lastState?.round?.id ? scoreData : null;
+}
+
+// Score for whoever is up: strokes against par so far, and how many holes that is.
+// Finished holes only \u2014 the hole they're playing (in_progress) is no result yet.
+function showScore(player) {
+  const e = document.getElementById('ph-score');
+  const row = currentCard()?.players.find(p => p.index === player);
+  let toPar = 0, thru = 0;
+  for (const r of row?.holes ?? []) {
+    if (r.strokes != null && !r.in_progress) { toPar += (r.to_par ?? 0); thru++; }
+  }
+  if (!thru) { e.innerHTML = '\u2014'; return; }
+  const label = toPar === 0 ? 'E' : (toPar > 0 ? '+' + toPar : String(toPar));
+  e.innerHTML = label + '<span class="ph-thru">thru ' + thru + '</span>';
+}
+
+// The scorecard comes from the API (the round and the turn arrive over the WebSocket), the
+// floor's settings from the floor service.
+let scoreData = null;
+async function refreshRound() {
+  const id = lastState?.round?.id;
+  const [card, floor] = await Promise.all([
+    id ? fetch(`${API}/v1/rounds/${id}/scorecard`).then(r => r.ok ? r.json() : null).catch(() => null) : null,
+    fetch(FLOOR_BASE + '/state').then(r => r.json()).catch(() => null),
+  ]);
+  showFloor(floor);
+  if (card) scoreData = card;          // a failed request keeps this round's last card
+  if (lastState) updateState(lastState);
+  if (activeTab === 'score') renderScoreboard();
+}
+setTimeout(refreshRound, 500);
+setInterval(refreshRound, 2000);
+
+// Floor projection settings (FLOOR tab): held by the bay-floor service, which the floor
+// page polls. Its address replaces this default once /api/config answers.
+// One button per layout: floor.layout itself, then each variant.
+let FLOOR_BASE = `${location.protocol}//${location.hostname}:7483`;
+let floorState = {};
+function showFloor(state) {
+  if (!state) return;
+  floorState = state;
+  document.querySelectorAll('.floor-opt').forEach(b =>
+    b.classList.toggle('green', String(state[b.dataset.key]) === b.dataset.val));
+}
+async function setFloor(key, val) {
+  showFloor({ ...floorState, [key]: val });
+  try {
+    await fetch(FLOOR_BASE + '/state', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                         body: JSON.stringify({ [key]: val }) });
+  } catch { /* the next poll shows what the server holds */ }
+}
+function buildFloorLayouts(floor) {
+  const box = document.getElementById('floor-layouts');
+  const opts = [['', floor.layout_label || 'Standard'],
+                ...Object.entries(floor.variants || {}).map(([k, v]) => [k, v.label || k])];
+  box.innerHTML = '';
+  for (const [val, label] of opts) {
+    const b = document.createElement('button');
+    b.className = 'btn floor-opt'; b.dataset.key = 'layout'; b.dataset.val = val;
+    b.textContent = label;
+    b.onclick = () => setFloor('layout', val);
+    box.appendChild(b);
+  }
+  showFloor(floorState);
+}
+
+// ── Scoreboard ─────────────────────────────────────────────────────────────
+
+function scoreClass(score, par) {
+  if (par == null || score == null) return '';
+  const d = score - par;
+  if (d <= -2) return 'eagle';
+  if (d === -1) return 'birdie';
+  if (d === 1)  return 'bogey';
+  if (d >= 2)   return 'dbl';
+  return '';
+}
+
+function renderScoreboard() {
+  const data = currentCard();
+  const tbody = document.getElementById('scorecard-body');
+  if (!data || data.players.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="99" style="color:var(--text2);text-align:center;padding:8px">No round in progress</td></tr>';
+    return;
+  }
+
+  const holes = data.holes.map(h => h.hole);                              // in order
+  const pars  = Object.fromEntries(data.holes.map(h => [h.hole, h.par]));
+
+  // Header row
+  let hdr = '<tr><th class="player-col">Player</th>';
+  holes.forEach(h => { hdr += `<th>${h}</th>`; });
+  hdr += '<th class="total-col">TOT</th><th class="total-col">+/-</th></tr>';
+
+  // Player rows
+  let rows = '';
+  data.players.forEach(p => {
+    const pScores = Object.fromEntries(p.holes.map(h => [h.hole, h]));
+    const name    = p.name || `P${p.index + 1}`;
+    let total = 0, totalPar = 0, hasAll = true;
+    holes.forEach(h => { if (pScores[h] == null || pScores[h].in_progress) hasAll = false; });
+
+    rows += `<tr><td class="player-col">${name}</td>`;
+    holes.forEach(h => {
+      const cell = pScores[h];
+      if (cell == null) { rows += '<td>—</td>'; return; }
+      const sc  = cell.strokes;
+      if (cell.in_progress) {  // still on the hole: strokes so far, not a result
+        rows += `<td class="playing">${sc}</td>`;
+        return;
+      }
+      const par = pars[h];
+      const cls = (cell.conceded ? 'concede ' : '') + scoreClass(sc, par);
+      total += sc;
+      if (par != null) totalPar += par;
+      rows += `<td class="${cls.trim()}">${sc}</td>`;
+    });
+
+    const rel    = total - totalPar;
+    const relStr = rel === 0 ? 'E' : (rel > 0 ? `+${rel}` : `${rel}`);
+    rows += `<td class="total-col">${total || '—'}</td><td class="total-col">${hasAll ? relStr : '—'}</td></tr>`;
+  });
+
+  tbody.innerHTML = hdr + rows;
+}
+
+// ── Minimap display ────────────────────────────────────────────────────────
+
+function updateMinimap(dataUrl) {
+  const img   = document.getElementById('minimap-img');
+  const noSig = document.getElementById('map-no-signal');
+  img.src            = dataUrl;
+  img.style.display  = 'block';
+  noSig.style.display = 'none';
+}
+
+// ── Map tap-to-aim ─────────────────────────────────────────────────────────
+// Translates touch position on the displayed minimap image to normalized
+// (0-1) coords and sends them to the server, which moves the system mouse
+// to the corresponding pixel on the GSPro screen.
+
+let _mapThrottle = 0;
+const MAP_SEND_MS = 40; // ~25fps max
+
+function mapImageBounds() {
+  const img = document.getElementById('minimap-img');
+  const rect = img.getBoundingClientRect();
+  const nw = img.naturalWidth  || 1;
+  const nh = img.naturalHeight || 1;
+  const scale = Math.min(rect.width / nw, rect.height / nh);
+  const rw = nw * scale, rh = nh * scale;
+  return {
+    x: rect.left + (rect.width  - rw) / 2,
+    y: rect.top  + (rect.height - rh) / 2,
+    w: rw, h: rh
+  };
+}
+
+function mapCoords(clientX, clientY) {
+  const b  = mapImageBounds();
+  const rx = (clientX - b.x) / b.w;
+  const ry = (clientY - b.y) / b.h;
+  if (rx < 0 || rx > 1 || ry < 0 || ry > 1) return null;
+  return { rx, ry };
+}
+function mapSend(type, extra) {
+  if (ws && ws.readyState === WebSocket.OPEN)
+    ws.send(JSON.stringify({ type, ...extra }));
+}
+
+function onMapStart(e) {
+  e.preventDefault();
+  const t = e.touches ? e.touches[0] : e;
+  const c = mapCoords(t.clientX, t.clientY);
+  if (c) mapSend('minimap_down', c);
+}
+function onMapMove(e) {
+  e.preventDefault();
+  if (!e.buttons && !e.touches?.length) return;
+  const now = Date.now();
+  if (now - _mapThrottle < MAP_SEND_MS) return;
+  _mapThrottle = now;
+  const t = e.touches ? e.touches[0] : e;
+  const c = mapCoords(t.clientX, t.clientY);
+  if (c) mapSend('minimap_move', c);
+}
+function onMapEnd(e) {
+  e.preventDefault();
+  mapSend('minimap_up', {});
+}
+
+function attachMapHandlers() {
+  const layer = document.getElementById('map-touch-layer');
+  layer.addEventListener('touchstart',  onMapStart, { passive: false });
+  layer.addEventListener('touchmove',   onMapMove,  { passive: false });
+  layer.addEventListener('touchend',    onMapEnd,   { passive: false });
+  layer.addEventListener('touchcancel', onMapEnd,   { passive: false });
+  layer.addEventListener('mousedown',   onMapStart);
+  layer.addEventListener('mousemove',   onMapMove);
+  layer.addEventListener('mouseup',     onMapEnd);
+}
+
+function sendSubscribe(topic) {
+  if (ws && ws.readyState === WebSocket.OPEN)
+    ws.send(JSON.stringify({ type: 'subscribe', topic }));
+}
+
+// ── Tab switching ──────────────────────────────────────────────────────────
+
+function switchTab(name) {
+  if (name !== 'ui') promptReturnTab = null;  // a tab picked by hand stays put
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(`panel-${name}`).classList.add('active');
+  document.getElementById(`tab-${name}`).classList.add('active');
+  sendSubscribe(name === 'play' ? 'minimap' : 'minimap_off');
+  sendSubscribe(name === 'ui'   ? 'onscreen' : 'onscreen_off');
+  activeTab = name;
+  if (name === 'score') renderScoreboard();
+}
+
+// ── GSPro dialogs ──────────────────────────────────────────────────────────
+// While GSPro waits on a tap (hazard options, a scramble team's pick), show the UI
+// tab with that region marked; once it is answered, go back to the tab we left.
+
+const PROMPT_TABS = { hazard: true };  // prompts that bring up the RELIEF tab
+let promptId = null, promptReturnTab = null;
+
+function followPrompt(p) {
+  const id = p ? p.id : null;
+  if (id === promptId) return;
+  const wasOpen = promptId !== null;
+  promptId = id;
+  const hz = document.getElementById('hz'); hz.classList.remove('wanted');
+  if (p) {
+    if (!PROMPT_TABS[p.kind]) return;
+    hz.classList.add('wanted');
+    if (activeTab !== 'ui') {
+      if (promptReturnTab === null) promptReturnTab = activeTab;
+      switchTab('ui');
+    }
+  } else if (wasOpen) {
+    // the menu is answered: leave the RELIEF tab (back to where we were, else the map),
+    // even if it was opened by hand
+    const back = promptReturnTab || 'play';
+    promptReturnTab = null;
+    if (activeTab === 'ui') switchTab(back);
+  }
+}
+
+// ── Rangefinder overlay ────────────────────────────────────────────────────
+
+let _rfLastTouch  = null;
+let _rfThrottle   = 0;
+const RF_SEND_MS  = 32;  // ~30fps delta updates
+
+function rfImageBounds() {
+  const img = document.getElementById('rf-img');
+  const rect = img.getBoundingClientRect();
+  const nw = img.naturalWidth  || 1;
+  const nh = img.naturalHeight || 1;
+  const scale = Math.min(rect.width / nw, rect.height / nh);
+  const rw = nw * scale, rh = nh * scale;
+  return {
+    x: rect.left + (rect.width  - rw) / 2,
+    y: rect.top  + (rect.height - rh) / 2,
+    w: rw, h: rh
+  };
+}
+
+function enterRF() {
+  key('r');
+  document.getElementById('rf-overlay').style.display = 'flex';
+  sendSubscribe('rf');
+}
+function exitRF() {
+  key('r');
+  document.getElementById('rf-overlay').style.display = 'none';
+  sendSubscribe('rf_off');
+  _rfLastTouch = null;
+}
+
+function updateRF(dataUrl) {
+  const img   = document.getElementById('rf-img');
+  const noSig = document.getElementById('rf-no-signal');
+  img.src             = dataUrl;
+  img.style.display   = 'block';
+  noSig.style.display = 'none';
+}
+
+function onRFStart(e) {
+  e.preventDefault();
+  const t = e.touches ? e.touches[0] : e;
+  _rfLastTouch = { x: t.clientX, y: t.clientY };
+  // mousedown at the tap point
+  const b  = rfImageBounds();
+  const rx = (t.clientX - b.x) / b.w;
+  const ry = (t.clientY - b.y) / b.h;
+  if (rx >= 0 && rx <= 1 && ry >= 0 && ry <= 1 && ws?.readyState === WebSocket.OPEN)
+    ws.send(JSON.stringify({ type: 'rf_down', rx, ry }));
+}
+function onRFMove(e) {
+  e.preventDefault();
+  if (!_rfLastTouch) return;
+  const now = Date.now();
+  if (now - _rfThrottle < RF_SEND_MS) return;
+  _rfThrottle = now;
+  const t   = e.touches ? e.touches[0] : e;
+  const b   = rfImageBounds();
+  const dnx = (t.clientX - _rfLastTouch.x) / b.w;
+  const dny = (t.clientY - _rfLastTouch.y) / b.h;
+  _rfLastTouch = { x: t.clientX, y: t.clientY };
+  if ((Math.abs(dnx) > 0.001 || Math.abs(dny) > 0.001) && ws?.readyState === WebSocket.OPEN)
+    ws.send(JSON.stringify({ type: 'rf_delta', dnx, dny }));
+}
+function onRFEnd(e) {
+  e.preventDefault();
+  _rfLastTouch = null;
+  if (ws?.readyState === WebSocket.OPEN)
+    ws.send(JSON.stringify({ type: 'rf_up' }));
+}
+
+(function attachRFHandlers() {
+  const layer = document.getElementById('rf-touch-layer');
+  layer.addEventListener('touchstart',  onRFStart, { passive: false });
+  layer.addEventListener('touchmove',   onRFMove,  { passive: false });
+  layer.addEventListener('touchend',    onRFEnd,   { passive: false });
+  layer.addEventListener('touchcancel', onRFEnd,   { passive: false });
+  layer.addEventListener('mousedown',   onRFStart);
+  layer.addEventListener('mousemove',   onRFMove);
+  layer.addEventListener('mouseup',     onRFEnd);
+  layer.addEventListener('mouseleave',  onRFEnd);
+})();
+
+// ── Onscreen UI regions ────────────────────────────────────────────────────
+
+function updateOnscreen(frames) {
+  const f = frames[4];                       // GSPro's window, read and cropped
+  if (!f) return;
+  const c = f.crops || {};
+  if (c.map) document.getElementById('oc-img-4').src = c.map;
+  for (const k of ['banner', 'list', 'bar'])
+    if (c[k]) document.getElementById(`hz-img-${k}`).src = c[k];
+  const ns = document.getElementById('hz-nosig');
+  if (ns && c.list) ns.style.display = 'none';
+  renderCards(f.cards || []);
+  renderControls(f);
+}
+
+// Which buttons the screen calls for. Read: the large button (GSPro's own words on it), plus
+// All options in a preview and Further back / Closer for the flag line. Not read: GSPro's
+// bottom bar and every button, so nothing is out of reach.
+let _hzPreview = false, _hzChanged = 0, _hzPressed = 0;
+function renderControls(f) {
+  const cards = f.cards || [];
+  const read = cards.length > 0 && !!f.primary;
+  const preview = read && !!f.preview;
+  const sel = cards.find(c => c.selected);
+  const hz = document.getElementById('hz');
+  hz.classList.toggle('read', read);
+  hz.classList.toggle('preview', preview);
+  if (preview !== _hzPreview) { _hzPreview = preview; _hzChanged = Date.now(); }
+  const show = (id, on) => { document.getElementById(id).hidden = !on; };
+  show('hz-bar', !read);
+  show('hz-flag', !read || !sel || !sel.title || sel.title === 'FLAG LINE');
+  show('hz-back', !read || preview);
+  show('hz-recenter', !!f.recenter);
+  const img = document.getElementById('hz-go-img');
+  if (read) img.src = f.primary;
+  img.hidden = !read;
+  document.getElementById('hz-go').style.background = (read && f.primary_fill) || '';
+  show('hz-go-text', !read);
+}
+
+// The large button changes from "preview" to "confirm the drop" in place, so a second tap
+// that follows at once (or lands as the screen changes) is not sent.
+function hzGo() {
+  const now = Date.now();
+  if (now - _hzPressed < 1500 || now - _hzChanged < 800) return;
+  _hzPressed = now;
+  key('enter');
+}
+
+// One button per option, drawn from what the server read off GSPro's panel. A tap sends that
+// option's number key (selecting it, as on the sim). A title the server could not read is
+// shown as that card's own picture, never guessed.
+const PENALTY_TAGS = { '+1': ['red', '+1'], none: ['green', 'NO STROKE'], free: ['green', 'NO PENALTY'] };
+let _cardsSig = '';
+function renderCards(cards) {
+  const box = document.getElementById('hz-cards');
+  const fb = document.getElementById('hz-list-fallback');
+  const sig = JSON.stringify(cards.map(c => [c.title, c.penalty, c.selected, c.img]));
+  fb.style.display = cards.length ? 'none' : '';
+  if (sig === _cardsSig) return;
+  _cardsSig = sig;
+  box.innerHTML = '';
+  cards.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.className = 'rc' + (c.selected ? ' sel' : '') + (c.title ? '' : ' pic');
+    b.onclick = () => key(String(i + 1));
+    if (c.title) {
+      const tag = PENALTY_TAGS[c.penalty];
+      const pen = tag ? `<span class="pen ${tag[0]}">${tag[1]}</span>` : '<span></span>';
+      // the detail picture at a readable size, whatever GSPro's resolution
+      const d = c.img ? `<img src="${c.img}" alt="" style="height:${Math.round(c.h * 1500)}px">` : '';
+      b.innerHTML = `<span class="n">${i + 1}</span><span class="t">${c.title}</span>${pen}<span class="d">${d}</span>`;
+    } else {
+      b.innerHTML = `<img src="${c.img}" alt="">`;
+    }
+    box.appendChild(b);
+  });
+}
+
+function winScroll(ticks) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'win_scroll', ticks }));
+}
+
+function winRecenter() {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'win_recenter' }));
+}
+
+function ocImageBounds(imgEl) {
+  const rect = imgEl.getBoundingClientRect();
+  const nw = imgEl.naturalWidth  || 1;
+  const nh = imgEl.naturalHeight || 1;
+  const scale = Math.min(rect.width / nw, rect.height / nh);
+  const rw = nw * scale, rh = nh * scale;
+  return {
+    x: rect.left + (rect.width  - rw) / 2,
+    y: rect.top  + (rect.height - rh) / 2,
+    w: rw, h: rh,
+  };
+}
+
+function onOCTap(e) {
+  e.preventDefault();
+  const layer  = e.currentTarget;
+  const region = parseInt(layer.dataset.region, 10);
+  const cell   = layer.parentElement;
+  const imgEl  = cell.querySelector('.oc-img');
+  const b      = ocImageBounds(imgEl);
+  const t      = e.touches ? e.touches[0] : e;
+  const rx     = (t.clientX - b.x) / b.w;
+  const ry     = (t.clientY - b.y) / b.h;
+  if (rx < 0 || rx > 1 || ry < 0 || ry > 1) return;
+  if (ws && ws.readyState === WebSocket.OPEN)
+    ws.send(JSON.stringify({ type: 'onscreen_click', region, rx, ry, crop: layer.dataset.crop || null }));
+}
+
+(function attachOCHandlers() {
+  document.querySelectorAll('.oc-layer[data-crop]').forEach(layer => {
+    layer.addEventListener('touchstart', onOCTap, { passive: false });
+    layer.addEventListener('mousedown',  onOCTap);
+  });
+})();
+
+// The map: a drag pans it (press, move, release over GSPro's window), a tap is a click.
+(function attachMapDrag() {
+  const layer = document.getElementById('hz-map-layer');
+  const img = document.getElementById('oc-img-4');
+  let down = false, last = 0;
+  const pos = e => {
+    const b = ocImageBounds(img), t = e.touches ? (e.touches[0] || e.changedTouches[0]) : e;
+    return { rx: Math.min(1, Math.max(0, (t.clientX - b.x) / b.w)),
+             ry: Math.min(1, Math.max(0, (t.clientY - b.y) / b.h)) };
+  };
+  const send = (type, e) => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type, ...(e ? pos(e) : {}) })); };
+  const start = e => { e.preventDefault(); down = true; send('win_down', e); };
+  const move  = e => { if (!down) return; e.preventDefault(); const n = Date.now(); if (n - last < 40) return; last = n; send('win_move', e); };
+  const end   = e => { if (!down) return; e.preventDefault(); down = false; send('win_up'); };
+  layer.addEventListener('touchstart', start, { passive: false });
+  layer.addEventListener('touchmove',  move,  { passive: false });
+  layer.addEventListener('touchend',   end,   { passive: false });
+  layer.addEventListener('touchcancel', end,  { passive: false });
+  layer.addEventListener('mousedown', start);
+  layer.addEventListener('mousemove', move);
+  layer.addEventListener('mouseup', end);
+  layer.addEventListener('mouseleave', end);
+})();
+
+// ── No zooming ─────────────────────────────────────────────────────────────
+// Two quick taps on a button read as a double-tap and Safari zoomed the page in,
+// which left players stuck on a magnified remote. iPadOS ignores the viewport's
+// user-scalable=no, so: swallow a second tap within 350 ms and fire its click
+// ourselves (a fast second press still counts), and block pinch gestures.
+let _lastTouchEnd = 0;
+document.addEventListener('touchend', e => {
+  const now = Date.now();
+  if (now - _lastTouchEnd < 350 && e.cancelable) {
+    e.preventDefault();
+    const t = e.target.closest('button, .mbtn, .btn');
+    if (t) t.click();
+  }
+  _lastTouchEnd = now;
+}, { passive: false });
+['gesturestart', 'gesturechange', 'dblclick'].forEach(ev =>
+  document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+
+// ── Boot ───────────────────────────────────────────────────────────────────
+
+attachMapHandlers();
+fetch('/config', { cache: 'no-store' })
+  .then(r => r.json())
+  .then(cfg => {
+    WS_URL = `ws://${location.hostname}:${cfg.ws_port}/`;
+    API = `${location.protocol}//${location.hostname}:${cfg.api_port}`;
+    FLOOR_BASE = `${location.protocol}//${location.hostname}:${cfg.floor_port}`;
+    // the layouts the FLOOR tab offers come from the floor service
+    fetch(FLOOR_BASE + '/config', { cache: 'no-store' }).then(r => r.json())
+      .then(f => buildFloorLayouts(f.floor)).catch(() => {});
+  })
+  .catch(() => {})
+  .finally(connect);
+</script>
+</body>
+</html>

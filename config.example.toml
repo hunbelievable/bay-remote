@@ -1,0 +1,85 @@
+# bay-remote settings: the documented defaults. Put this machine's values in
+# config.toml beside this file (git-ignored); only the keys you set there replace
+# these (tables merge key by key). GSPRO_IPAD_CONFIG=<file> names a different override
+# file (tests use it). `python ipad_config.py` shows what is in effect.
+
+[server]
+# The iPad page, /config and /health. bay-capture's [ports] ipad holds the same number
+# (its old /ipad address redirects here, and Ops checks this port).
+port = 7484
+# The WebSocket the page talks to (keystrokes, mouse, minimap, the relief view). The page
+# learns it from /config, so nothing else needs to know it.
+ws_port = 8765
+
+[api]
+# bay-api on this PC: the server reads /v1/state, the page the round's scorecard. Keep equal
+# to bay-api's [server] port; its [access] app_ports must hold the remote's port above.
+port = 7486
+
+[floor]
+# bay-floor on this PC, for the FLOOR tab. Keep equal to its [server] port.
+port = 7483
+
+[screen]
+# GSPro's window title, for finding it to focus it before a keystroke.
+gspro_window_title = "GSPro"
+
+[ipad]
+# The iPad remote streams and clicks parts of GSPro's screen. A region follows GSPro's
+# window to whatever screen it is on: `anchor` is the place on the window it stays at
+# (top, center or bottom, then left, center or right), and x, y, width and height are
+# fractions of the window's WIDTH. Against an edge, x / y is the gap to that edge; on a
+# centred axis, how far the region's centre is from the window's (positive right / down).
+#
+# To give fixed pixels instead, set left, top, width and height (virtual-desktop pixels
+# read off a full-desktop screenshot; negative = left of or above the primary screen):
+#   minimap_region = { left = 100, top = 100, width = 300, height = 500 }
+# A region that is not wholly on a screen is neither captured nor clicked.
+#
+# These were measured on a 4:3 screen (2880x2160). The minimap was also checked on a
+# 16:9 screen (2560x1440); A-D were not.
+#
+# The minimap is cropped to the course area: GSPro's own header strip (the lie label and
+# the expand/collapse icons) is shown on the iPad as data instead, so the map can fill
+# the space.
+minimap_region = { anchor = "bottom-right", x = 0.013542, y = 0.028819, width = 0.131597, height = 0.214931 }
+minimap_fps = 8
+rangefinder_fps = 10     # needs to keep up with key-repeat movement
+rangefinder_crop = 0.075 # fraction cropped from each edge (about 15% zoom)
+onscreen_fps = 5
+
+# On-screen controls with no hotkey, tapped through from the iPad. Order
+# matters: the third (C) holds the shot-options / concede buttons and the
+# fourth (D) the confirm dialog.
+[[ipad.onscreen_regions]]
+label = "A"
+anchor = "bottom-center"
+x = -0.000174
+y = 0.136458
+width = 0.305903
+height = 0.088542
+
+[[ipad.onscreen_regions]]
+label = "B"
+# hazard options: all five buttons plus the selection marker above them
+anchor = "center"
+x = 0.174306
+y = -0.169444
+width = 0.118056
+height = 0.147917
+
+[[ipad.onscreen_regions]]
+label = "C"
+anchor = "bottom-left"
+x = 0.011806
+y = 0.093056
+width = 0.069444
+height = 0.136458
+
+[[ipad.onscreen_regions]]
+label = "D"
+anchor = "center"
+x = -0.000347
+y = 0.045486
+width = 0.20625
+height = 0.029167

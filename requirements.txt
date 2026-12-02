@@ -1,0 +1,7 @@
+# Python 3.11+ (config uses tomllib). Windows only: it finds the GSPro window and injects input.
+websockets>=12.0   # the iPad's live connection
+pynput>=1.7        # keystrokes and clicks into GSPro
+pywin32>=306       # finding and focusing the GSPro window
+mss>=10.0          # minimap, rangefinder and relief-view screen capture
+Pillow>=10.0       # JPEG encoding of those frames, reading the relief cards
+numpy>=1.26        # reading the relief cards
