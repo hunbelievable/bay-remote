@@ -9,7 +9,9 @@ Split out of bay-capture (`dashboard/ipad.html`, `ipad_server.py`, `relief_cards
 2026-11-18. It has **no database access**: what it knows about the round comes from
 [bay-api](../bay-api) (`/v1/state`, and the round's scorecard). It needs
 bay-capture (collectors and projector), bay-rules and bay-api running; its keys
-work without them.
+work without them. The page reads the scorecard on the API's event stream (`/v1/events`: a shot, a hole, a round), on a
+new round, and every 30 s in case an event was missed (every 2 s while the stream is down); the floor's settings only
+while the FLOOR tab is open.
 
 **Setting up:** with an AI agent, following [SETUP.md](../bay-capture/SETUP.md) in bay-capture.
 
