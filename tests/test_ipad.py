@@ -5,6 +5,8 @@ stub API, and the relief-card finder on a drawn frame.
 """
 import json
 import os
+import shutil
+import subprocess
 import sys
 import threading
 import unittest
@@ -248,6 +250,53 @@ class Window(unittest.TestCase):
     def test_profile_names_follow_window_convention(self):
         self.assertEqual(gspro_window.profile_name(2880, 2160), "4x3_2880x2160")
         self.assertEqual(gspro_window.profile_name(3840, 2160), "16x9_3840x2160")
+
+
+class EventRefresh(unittest.TestCase):
+    """The scorecard is read on bay-api's events and on a new round, not every 2 s."""
+
+    def run_js(self, body):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        html = (Path(__file__).resolve().parent.parent / "ipad.html").read_text(encoding="utf-8")
+        code = html[html.index("function refreshCardSoon("):html.index("// The floor's settings only show on the FLOOR tab")]
+        js = ("""
+          const timers = [];
+          globalThis.setTimeout = (f, ms) => { timers.push({ f, ms }); return timers.length; };
+          const made = [];
+          globalThis.EventSource = class { constructor(url) { this.url = url; this.on = {}; this.readyState = 0; made.push(this); }
+            addEventListener(t, f) { this.on[t] = f; } close() { this.closed = true; } };
+          EventSource.CLOSED = 2;
+          let API = 'http://x:7486', reads = 0;
+          async function refreshCard() { reads++; }
+        """ + code + body)
+        r = subprocess.run([node, "-e", js], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_events_and_a_new_round_read_the_card_and_the_safety_read_slows_with_the_stream(self):
+        out = self.run_js("""
+          (async () => {
+            startCardReads();
+            const es = made[0], first = timers.map(t => t.ms);          // the safety read now, then 2 s (no stream yet)
+            await timers.shift().f(); timers.shift();
+            es.onopen();                                                  // up: a catch-up read, and 30 s from here on
+            es.on['hole.completed']({}); es.on['shot.recorded']({});     // a burst: one read
+            const burst = timers.length; await timers.shift().f();
+            noteRound('r1'); noteRound('r1');                             // the WebSocket says it each second: once
+            const round = timers.length; await timers.shift().f();
+            console.log(JSON.stringify({ url: es.url, types: Object.keys(es.on), first, burst, round, reads }));
+          })();""")
+        self.assertEqual(out["url"], "http://x:7486/v1/events")
+        self.assertEqual(sorted(out["types"]), sorted(["round.started", "round.ended", "shot.recorded", "hole.completed"]))
+        self.assertEqual(out["first"], [0, 2000])
+        self.assertEqual((out["burst"], out["round"], out["reads"]), (1, 1, 3))
+
+    def test_no_fixed_poll_of_the_scorecard_is_left(self):
+        html = (Path(__file__).resolve().parent.parent / "ipad.html").read_text(encoding="utf-8")
+        self.assertNotIn("setInterval(refreshRound", html)
+        self.assertIn("streamUp ? 30000 : 2000", html)
 
 
 if __name__ == "__main__":

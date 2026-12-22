@@ -671,7 +671,7 @@ function connect() {
   ws.onmessage = (e) => {
     try {
       const msg = JSON.parse(e.data);
-      if (msg.type === 'state')    { followPrompt(msg.data.prompt); updateState(msg.data); }
+      if (msg.type === 'state')    { followPrompt(msg.data.prompt); updateState(msg.data); noteRound(msg.data.round?.id); }
       if (msg.type === 'minimap')  updateMinimap(msg.img);
       if (msg.type === 'rf')       updateRF(msg.img);
       if (msg.type === 'onscreen') updateOnscreen(msg.frames);
@@ -830,22 +830,77 @@ function showScore(player) {
   e.innerHTML = label + '<span class="ph-thru">thru ' + thru + '</span>';
 }
 
-// The scorecard comes from the API (the round and the turn arrive over the WebSocket), the
-// floor's settings from the floor service.
+// The scorecard comes from the API (the round and the turn arrive over the WebSocket), the floor's
+// settings from the floor service.
 let scoreData = null;
-async function refreshRound() {
+async function refreshCard() {
   const id = lastState?.round?.id;
-  const [card, floor] = await Promise.all([
-    id ? fetch(`${API}/v1/rounds/${id}/scorecard`).then(r => r.ok ? r.json() : null).catch(() => null) : null,
-    fetch(FLOOR_BASE + '/state').then(r => r.json()).catch(() => null),
-  ]);
-  showFloor(floor);
+  const card = id ? await fetch(`${API}/v1/rounds/${id}/scorecard`).then(r => r.ok ? r.json() : null).catch(() => null) : null;
   if (card) scoreData = card;          // a failed request keeps this round's last card
   if (lastState) updateState(lastState);
   if (activeTab === 'score') renderScoreboard();
 }
-setTimeout(refreshRound, 500);
-setInterval(refreshRound, 2000);
+async function refreshFloor() {
+  showFloor(await fetch(FLOOR_BASE + '/state').then(r => r.json()).catch(() => null));
+}
+
+// ── When to read the scorecard: on bay-api's events (/v1/events) ──
+// On a shot, a hole or a round, on a new round over the WebSocket, and a safety read every 30 s in case an
+// event was missed. While the stream is down (an API from before it, a restart), every 2 s, as before.
+// One read at a time; events in a burst (a shot, the hole) make one read.
+function refreshCardSoon(wait = 600) {
+  const s = refreshCardSoon;
+  if (s.timer) return;
+  s.timer = setTimeout(async () => {
+    s.timer = null;
+    if (s.running) { s.again = true; return; }
+    s.running = true;
+    try { await refreshCard(); } finally {
+      s.running = false;
+      if (s.again) { s.again = false; refreshCardSoon(); }
+    }
+  }, wait);
+}
+let cardRound = null;
+function noteRound(id) {               // the WebSocket's state, each second: read at once when the round changes
+  if (id && id !== cardRound) { cardRound = id; refreshCardSoon(0); }
+}
+
+// bay-api's event stream: `onEvent` for each of `types`, `onLink(up)` when it opens or drops. The browser
+// reconnects by itself and resumes after the last event it saw; a stream the server refused (an API without
+// one, too many listeners) is opened again after a pause.
+function followApiEvents(url, types, onEvent, onLink) {
+  let es = null, pause = 2000;
+  const open = () => {
+    es = new EventSource(url());
+    for (const t of types) es.addEventListener(t, onEvent);
+    es.onopen = () => { pause = 2000; onLink(true); };
+    es.onerror = () => {
+      onLink(false);
+      if (es.readyState !== EventSource.CLOSED) return;
+      es.close();
+      setTimeout(open, pause);
+      pause = Math.min(pause * 2, 60000);
+    };
+  };
+  open();
+}
+
+const CARD_EVENTS = ['round.started', 'round.ended', 'shot.recorded', 'hole.completed'];
+let streamUp = false;
+function startCardReads() {            // once /config has said where the API is
+  followApiEvents(() => API + '/v1/events', CARD_EVENTS, () => refreshCardSoon(),
+    up => { if (up && !streamUp) refreshCardSoon(); streamUp = up; });   // back up: catch up on what was missed
+  (function safetyRead() {
+    refreshCardSoon(0);
+    setTimeout(safetyRead, streamUp ? 30000 : 2000);
+  })();
+}
+// The floor's settings only show on the FLOOR tab: read every 2 s while it is open (as before), not otherwise.
+(function floorRead() {
+  if (activeTab === 'floor') refreshFloor();
+  setTimeout(floorRead, 2000);
+})();
 
 // Floor projection settings (FLOOR tab): held by the bay-floor service, which the floor
 // page polls. Its address replaces this default once /api/config answers.
@@ -1033,6 +1088,7 @@ function switchTab(name) {
   sendSubscribe(name === 'ui'   ? 'onscreen' : 'onscreen_off');
   activeTab = name;
   if (name === 'score') renderScoreboard();
+  if (name === 'floor') refreshFloor();
 }
 
 // ── GSPro dialogs ──────────────────────────────────────────────────────────
@@ -1326,7 +1382,7 @@ fetch('/config', { cache: 'no-store' })
       .then(f => buildFloorLayouts(f.floor)).catch(() => {});
   })
   .catch(() => {})
-  .finally(connect);
+  .finally(() => { connect(); startCardReads(); });
 </script>
 </body>
 </html>
